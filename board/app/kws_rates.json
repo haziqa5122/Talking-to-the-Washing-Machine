@@ -1,0 +1,77 @@
+{
+ "source": "Edge Impulse Model Testing, impulse 2 (MFE + MobileNetV2), 3,043 test clips, threshold 0.6",
+ "rates": {
+  "how": {
+   "recall": 0.917,
+   "false_alarm": 0.0058
+  },
+  "what": {
+   "recall": 0.848,
+   "false_alarm": 0.0028
+  },
+  "why": {
+   "recall": 0.882,
+   "false_alarm": 0.0027
+  },
+  "not": {
+   "recall": 0.852,
+   "false_alarm": 0.0058
+  },
+  "start": {
+   "recall": 0.819,
+   "false_alarm": 0.0058
+  },
+  "stop": {
+   "recall": 0.789,
+   "false_alarm": 0.0041
+  },
+  "clean": {
+   "recall": 0.833,
+   "false_alarm": 0.0031
+  },
+  "water": {
+   "recall": 0.896,
+   "false_alarm": 0.0034
+  },
+  "timer": {
+   "recall": 0.898,
+   "false_alarm": 0.0017
+  },
+  "door": {
+   "recall": 0.873,
+   "false_alarm": 0.0034
+  },
+  "drain": {
+   "recall": 0.855,
+   "false_alarm": 0.0065
+  },
+  "spin": {
+   "recall": 0.88,
+   "false_alarm": 0.0024
+  },
+  "rinse": {
+   "recall": 0.841,
+   "false_alarm": 0.0058
+  },
+  "wash": {
+   "recall": 0.917,
+   "false_alarm": 0.0024
+  },
+  "cycle": {
+   "recall": 0.904,
+   "false_alarm": 0.0007
+  },
+  "filter": {
+   "recall": 0.885,
+   "false_alarm": 0.0017
+  },
+  "detergent": {
+   "recall": 0.933,
+   "false_alarm": 0.0017
+  },
+  "smell": {
+   "recall": 0.904,
+   "false_alarm": 0.0014
+  }
+ }
+}

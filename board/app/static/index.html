@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talk to your washing machine</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #6a7380; --line: #e3e6ea;
+    --accent: #1f6feb; --accent-soft: #e8f0fe; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
+    --chip: #eef1f4; --hit: #1f6feb; --hit-ink: #fff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --panel: #161b22; --ink: #e6edf3; --muted: #8d96a0; --line: #2a313a;
+            --accent: #4493f8; --accent-soft: #15233a; --chip: #21262d; --hit: #4493f8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+           padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .pills { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .pill b { color: var(--ink); font-weight: 600; }
+  .pill.ok::before, .pill.bad::before { content: "●"; margin-right: 5px; }
+  .pill.ok::before { color: var(--ok); } .pill.bad::before { color: var(--bad); }
+  main { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 20px; padding: 20px 24px;
+         max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+       margin: 0 0 12px; font-weight: 600; }
+  .left { display: flex; flex-direction: column; gap: 20px; }
+  /* live KWS meter */
+  .meter { display: flex; align-items: baseline; gap: 10px; min-height: 34px; }
+  .meter .label { font-size: 22px; font-weight: 650; min-width: 110px; }
+  .meter .label.nonword { color: var(--muted); font-weight: 500; }
+  .bar { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin: 6px 0 4px; position: relative; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--muted); transition: width .15s; }
+  .bar i.kw { background: var(--accent); }
+  .bar .thr { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); opacity: .35; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .kwgrid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .kw { font: 12px var(--mono); padding: 3px 8px; border-radius: 5px; background: var(--chip); color: var(--muted);
+        transition: background .3s, color .3s; }
+  .kw.flash { background: var(--hit); color: var(--hit-ink); }
+  .heard { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; margin-top: 14px; padding-top: 12px;
+           border-top: 1px dashed var(--line); align-items: center; }
+  .heard .w { font: 14px var(--mono); padding: 3px 9px; border-radius: 5px; background: var(--accent-soft);
+              color: var(--accent); font-weight: 600; }
+  .heard .hint { color: var(--muted); font-size: 13px; }
+  /* inputs */
+  label.small { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  label.small:first-of-type { margin-top: 0; }
+  select, input[type=text] { width: 100%; font: inherit; padding: 7px 9px; border: 1px solid var(--line);
+       border-radius: 6px; background: var(--bg); color: var(--ink); }
+  .row { display: flex; gap: 8px; }
+  .row > :first-child { flex: 1; min-width: 0; }
+  button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--accent);
+           background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
+  .seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); font-weight: 500; padding: 5px 10px; }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  /* conversation */
+  .chat { display: flex; flex-direction: column; gap: 18px; }
+  .turn { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+  .turn:last-child { border-bottom: 0; }
+  .you { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .you .spoken { color: var(--muted); font-size: 13px; }
+  .you .q { background: var(--accent); color: #fff; padding: 8px 13px; border-radius: 14px 14px 3px 14px;
+            max-width: 80%; font-size: 16px; }
+  .you .q.pending { background: var(--chip); color: var(--muted); }
+  .you .words { font: 12px var(--mono); color: var(--muted); }
+  .machine { margin-top: 10px; display: flex; gap: 10px; align-items: flex-start; }
+  .avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--chip); display: grid;
+            place-items: center; }
+  .avatar svg { width: 20px; height: 20px; }
+  .bubble { background: var(--bg); border: 1px solid var(--line); padding: 9px 13px; border-radius: 14px 14px 14px 3px;
+            max-width: 85%; font-size: 16px; min-height: 40px; }
+  .bubble.wait { color: var(--muted); font-style: italic; }
+  .bubble.refused { color: var(--warn); }
+  .caret { display: inline-block; width: 7px; height: 1em; background: var(--accent); vertical-align: -2px;
+           margin-left: 2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .sources { margin: 8px 0 0 42px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .sources details { font-size: 12px; background: var(--chip); border-radius: 5px; padding: 2px 8px; max-width: 100%; }
+  .sources summary { cursor: pointer; color: var(--muted); }
+  .sources p { margin: 6px 0 4px; color: var(--ink); max-width: 640px; }
+  .timing { margin: 8px 0 0 42px; font: 12px var(--mono); color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .timing span b { color: var(--ink); font-weight: 600; }
+  .stage { margin: 8px 0 0 42px; font-size: 12px; color: var(--muted); }
+  .dym { font-size: 12px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-top: 4px; }
+  button.small { font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 999px; }
+  button.small span { color: var(--muted); margin-left: 4px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink);
+           color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0;
+           transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: .92; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Talk to your washing machine</h1>
+    <div class="sub">Edge Impulse keyword spotting → Qwen3.5-2B rebuilds the question → answer from the manual · all on the Arduino UNO Q</div>
+  </div>
+  <div class="pills" id="pills"></div>
+</header>
+
+<main>
+  <div class="left">
+    <section class="card">
+      <h2>Ear · Edge Impulse KWS</h2>
+      <div class="meter"><span class="label nonword" id="mLabel">…</span><span class="meta" id="mScore"></span></div>
+      <div class="bar"><i id="mBar"></i><span class="thr" id="mThr"></span></div>
+      <div class="meta" id="mInfo">waiting for audio</div>
+      <div class="kwgrid" id="kwgrid"></div>
+      <div class="heard" id="heard"><span class="hint">Keywords heard in this question appear here.</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Ask</h2>
+      <div class="meta" id="micNote" style="margin-bottom:12px"></div>
+      <label class="small">Play a test question through the KWS model</label>
+      <div class="seg" id="setSeg" style="display:none"></div>
+      <div class="row">
+        <select id="sample"></select>
+        <button id="play">Play</button>
+      </div>
+      <label class="small">Or type keywords (skips the microphone)</label>
+      <div class="row">
+        <input type="text" id="words" placeholder="why water not drain">
+        <button class="ghost" id="sendWords">Send</button>
+      </div>
+      <label class="small">Or type a full question (skips KWS and the rebuild)</label>
+      <div class="row">
+        <input type="text" id="question" placeholder="How do I clean the filter?">
+        <button class="ghost" id="sendQ">Ask</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Conversation</h2>
+    <div class="chat" id="chat"><div class="empty" id="empty">Ask something: speak into the mic, play a test recording or type.</div></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<audio id="audio"></audio>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const NONWORD = new Set(["noise", "unknown", "_noise", "_unknown"]);
+const WASHER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><circle cx="12" cy="13.5" r="5"/><path d="M7 6h2M12 6h5"/></svg>';
+let S = {}, samples = {}, curSet = "fluent", cur = null, heardThisSource = false, busy = false;
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3500); }
+
+function pills() {
+  const p = [];
+  const srv = S.servers || {};
+  p.push(`<span class="pill ${srv.llm === "ok" ? "ok" : "bad"}">Qwen3.5-2B</span>`);
+  p.push(`<span class="pill ${srv.embed === "ok" ? "ok" : "bad"}">bge-small</span>`);
+  p.push(`<span class="pill ${S.rag ? "ok" : "bad"}">manual indexed</span>`);
+  p.push(`<span class="pill ${S.mic ? "ok" : "bad"}">${S.mic ? "mic: " + esc(S.mic) : "no mic"}</span>`);
+  if (S.mem) p.push(`<span class="pill">RAM used <b>${(S.mem.used_mb / 1024).toFixed(1)} GB</b> / free <b>${(S.mem.available_mb / 1024).toFixed(1)} GB</b></span>`);
+  $("pills").innerHTML = p.join("");
+  $("micNote").textContent = S.mic ? "Listening on the microphone. Just ask your question; it closes 2 s after the last keyword."
+                                   : "No microphone found on the board, so use a test recording or type.";
+}
+
+function kwgrid() {
+  $("kwgrid").innerHTML = (S.keywords || []).map((k) => `<span class="kw" id="kw-${k}">${k}</span>`).join("");
+  if (S.kws) $("mThr").style.left = (S.kws.threshold * 100) + "%";
+}
+
+function setButtons() {
+  const lock = busy || S.source === "recording";
+  ["play", "sendWords", "sendQ"].forEach((id) => $(id).disabled = lock);
+}
+
+function samplesUI() {
+  const sets = Object.keys(samples);
+  $("setSeg").innerHTML = sets.map((s) => `<button data-set="${s}" class="${s === curSet ? "on" : ""}">${s}</button>`).join("");
+  $("setSeg").querySelectorAll("button").forEach((b) => b.onclick = () => { curSet = b.dataset.set; samplesUI(); });
+  $("sample").innerHTML = (samples[curSet] || []).map((r) => `<option value="${r.file}">${esc(r.spoken)}</option>`).join("");
+}
+
+function resetHeard(text) { $("heard").innerHTML = `<span class="hint">${esc(text)}</span>`; }
+function addHeard(w) {
+  const h = $("heard");
+  if (h.querySelector(".hint")) h.innerHTML = "";
+  h.insertAdjacentHTML("beforeend", `<span class="w">${esc(w)}</span>`);
+}
+
+function newTurn({spoken, words, typed, question}) {
+  $("empty")?.remove();
+  const el = document.createElement("div");
+  el.className = "turn";
+  el.innerHTML = `
+    <div class="you">
+      ${spoken ? `<div class="spoken">recording said: “${esc(spoken)}”</div>` : ""}
+      ${words && words.length ? `<div class="words">${typed ? "typed" : "heard"}: ${words.map(esc).join(" · ")}</div>` : ""}
+      <div class="q ${question ? "" : "pending"}">${question ? esc(question) : "rebuilding the question…"}</div>
+    </div>
+    <div class="machine"><div class="avatar">${WASHER}</div><div class="bubble wait">…</div></div>
+    <div class="stage"></div><div class="sources"></div><div class="timing"></div>`;
+  $("chat").prepend(el);
+  cur = {el, text: "", t0: performance.now()};
+  return cur;
+}
+
+function stage(text) { if (cur) cur.el.querySelector(".stage").textContent = text; }
+
+function handle(m) {
+  switch (m.type) {
+    case "state":
+      S = {...S, ...m}; pills(); kwgrid(); busy = !!m.busy; setButtons(); break;
+    case "busy":
+      busy = m.busy; setButtons(); refreshState(); break;
+    case "source":
+      S.source = m.source; setButtons();
+      if (m.source === "recording") { heardThisSource = false; resetHeard("listening to the recording…"); }
+      if (m.source === "idle") { $("mLabel").textContent = "idle"; $("mLabel").className = "label nonword";
+        $("mScore").textContent = ""; $("mBar").style.width = "0"; $("mInfo").textContent = "no audio source"; }
+      else if (!heardThisSource && !busy) { resetHeard("Nothing heard above the threshold. Try again or lower WM_KWS_THRESHOLD."); }
+      break;
+    case "window": {
+      const kw = !NONWORD.has(m.label);
+      $("mLabel").textContent = m.label;
+      $("mLabel").className = "label" + (kw ? "" : " nonword");
+      $("mScore").textContent = (m.score * 100).toFixed(0) + "%";
+      $("mBar").style.width = (m.score * 100) + "%";
+      $("mBar").className = kw && m.score >= (S.kws?.threshold ?? .8) ? "kw" : "";
+      $("mInfo").textContent = `1 s window every ${S.kws?.hop_ms ?? 250} ms · ${m.ms} ms per inference on the UNO Q`;
+      if (m.accepted) {
+        heardThisSource = true;
+        addHeard(m.label);
+        const k = $("kw-" + m.label);
+        if (k) { k.classList.add("flash"); setTimeout(() => k.classList.remove("flash"), 900); }
+      }
+      break;
+    }
+    case "utterance":
+      heardThisSource = true;
+      newTurn({spoken: m.spoken, words: m.words, typed: m.typed});
+      stage("Qwen3.5-2B is rebuilding the question from the keywords…");
+      break;
+    case "ignored":
+      toast(`Heard “${m.words.join(" ")}” but ignored it: ${m.reason}.`); break;
+    case "question": {
+      if (!cur) newTurn({});
+      const q = cur.el.querySelector(".q");
+      q.textContent = m.question || "(no question could be rebuilt)";
+      q.classList.remove("pending");
+      cur.rebuild = m.seconds;
+      if (m.typed) stage("");
+      else if (m.method === "bank") stage(`matched from the question bank (intent p = ${m.group_p.toFixed(2)}, ${Math.round(m.seconds * 1000)} ms)`);
+      else stage(`rebuilt by Qwen in ${m.seconds.toFixed(1)} s: no bank question was likely enough (best p = ${(m.group_p || 0).toFixed(2)})${m.retried ? ", retried once" : ""}`);
+      if (m.candidates && m.candidates.length) {
+        const d = document.createElement("div");
+        d.className = "dym";
+        d.innerHTML = "Did you mean: " + m.candidates.map((c) =>
+          `<button class="ghost small" data-q="${esc(c.question)}">${esc(c.question)} <span>${Math.round(c.p * 100)}%</span></button>`).join("");
+        d.querySelectorAll("button").forEach((b) => b.onclick = () => ask({mode: "question", question: b.dataset.q}));
+        cur.el.querySelector(".you").appendChild(d);
+      }
+      break;
+    }
+    case "stage":
+      if (m.stage === "retrieval") stage("searching the manual…");
+      if (m.stage === "answer") { stage("reading the manual excerpts (prompt processing)…"); cur.tAns = performance.now(); }
+      break;
+    case "sources":
+      cur.el.querySelector(".sources").innerHTML = m.chunks.map((c) =>
+        `<details><summary>📄 ${esc(c.section)}</summary><p>${esc(c.text)}</p></details>`).join("");
+      break;
+    case "token": {
+      const b = cur.el.querySelector(".bubble");
+      if (!cur.text) { b.classList.remove("wait"); stage("answering…"); }
+      cur.text += m.text;
+      b.innerHTML = esc(cur.text) + '<span class="caret"></span>';
+      break;
+    }
+    case "done":
+      finishTurn(m.rec);
+      resetHeard("Keywords heard in this question appear here.");
+      cur = null;
+      break;
+    case "error":
+      toast("Error: " + m.message);
+      if (cur) { cur.el.querySelector(".bubble").textContent = "Something went wrong: " + m.message; cur = null; }
+      break;
+  }
+}
+
+function finishTurn(r) {
+  const b = cur.el.querySelector(".bubble");
+  b.textContent = r.answer;
+  b.classList.remove("wait");
+  if (r.refused) b.classList.add("refused");
+  stage("");
+  const parts = [];
+  if (r.kws && r.kws.kws_ms_avg) parts.push(`KWS <b>${r.kws.kws_ms_avg} ms</b>/window`);
+  if (r.rebuild_s) parts.push(`rebuild <b>${r.rebuild_s} s</b>`);
+  if (r.retrieval_s != null) parts.push(`retrieval <b>${Math.round(r.retrieval_s * 1000)} ms</b>`);
+  if (r.first_token_s) parts.push(`first word <b>${r.first_token_s} s</b> (${r.prompt_tokens} prompt tokens)`);
+  if (r.answer_s) parts.push(`answer <b>${r.answer_s} s</b> @ ${r.answer_tok_s ? r.answer_tok_s.toFixed(1) : "?"} tok/s`);
+  parts.push(`total <b>${r.total_s} s</b>`);
+  cur.el.querySelector(".timing").innerHTML = parts.map((p) => `<span>${p}</span>`).join("");
+}
+
+// After a reload, show the last few turns from the board's log (oldest first, newest on top).
+async function showHistory() {
+  try {
+    const rows = (await (await fetch("/api/history")).json()).slice(-3);
+    for (const r of rows) {
+      newTurn({spoken: r.spoken, words: r.words, typed: !r.kws || !r.kws.kws_ms_avg, question: r.question});
+      if (r.chunks) cur.el.querySelector(".sources").innerHTML = r.chunks.map((c) =>
+        `<details><summary>📄 ${esc(c.section)}</summary></details>`).join("");
+      finishTurn(r);
+      cur = null;
+    }
+  } catch (e) {}
+}
+
+async function refreshState() {
+  try { S = {...S, ...(await (await fetch("/api/state")).json())}; pills(); } catch (e) {}
+}
+
+async function ask(body) {
+  const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (!r.ok) { toast((await r.json()).error || r.statusText); return false; }
+  return true;
+}
+
+$("play").onclick = async () => {
+  const file = $("sample").value;
+  if (await ask({mode: "recording", set: curSet, file})) {
+    S.source = "recording"; setButtons();
+    const a = $("audio"); a.src = `/audio/${curSet}/${file}`; a.play().catch(() => {});
+  }
+};
+$("sendWords").onclick = async () => { if (await ask({mode: "words", words: $("words").value})) $("words").value = ""; };
+$("sendQ").onclick = async () => {
+  const q = $("question").value;
+  if (await ask({mode: "question", question: q})) $("question").value = "";
+};
+$("words").onkeydown = (e) => { if (e.key === "Enter") $("sendWords").click(); };
+$("question").onkeydown = (e) => { if (e.key === "Enter") $("sendQ").click(); };
+
+(async () => {
+  samples = await (await fetch("/api/samples")).json();
+  curSet = Object.keys(samples)[0] || "fluent";
+  samplesUI();
+  await showHistory();
+  if (new URLSearchParams(location.search).has("snapshot")) {  // static render for screenshots: no live stream
+    await refreshState(); kwgrid(); return;
+  }
+  const es = new EventSource("/events");
+  es.onmessage = (e) => handle(JSON.parse(e.data));
+  es.onerror = () => toast("connection to the board lost, retrying…");
+  setInterval(refreshState, 10000);
+})();
+</script>
+</body>
+</html>

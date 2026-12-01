@@ -1,0 +1,24 @@
+# 18 KWS keywords for "Talk to Your Washing Machine", chosen to be generic across most
+# washing machines (not tied to one brand's manual). Extra Edge Impulse classes: noise, unknown
+#
+# Question words: tell the SLM how-to vs what-is vs troubleshooting
+how
+what
+why
+not
+# Controls and generic terms shared with any appliance
+start
+stop
+clean
+water
+timer
+# Washing-machine specific: parts, cycle stages, consumables, common complaints
+door
+drain
+spin
+rinse
+wash
+cycle
+filter
+detergent
+smell

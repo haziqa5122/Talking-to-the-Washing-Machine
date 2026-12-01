@@ -1,0 +1,12 @@
+# generated audio, caches and logs (regenerate with tools/gen_*.sh)
+data/
+tools/.venv/
+__pycache__/
+*.pyc
+# models and secrets never go in the repo
+*.eim
+*.gguf
+.ei_api_key
+proxy.env
+# internal tooling for the Google Docs draft
+article/
